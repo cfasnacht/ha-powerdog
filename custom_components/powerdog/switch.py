@@ -15,6 +15,7 @@ from .entity import PowerDogEntity
 _LOGGER = logging.getLogger(__name__)
 
 SWITCH_HARDWARE = {"ManualValue", "ManualSwitch", "ManualAutoSwitch"}
+TOGGLE_PARAMS = (("onoff", "OnOff"), ("manual", "SwitchMode"))
 
 
 async def async_setup_entry(
@@ -30,6 +31,9 @@ async def async_setup_entry(
         if not (device_props["is_regulation"] and device_props["is_setable"]):
             continue
         if device_props.get("hardware") not in SWITCH_HARDWARE:
+            continue
+        setable_params = device_props.get("setable_params", {})
+        if not any(param in setable_params for param, _ in TOGGLE_PARAMS):
             continue
         entities.append(PowerDogSwitch(coordinator, device_key))
 
@@ -52,17 +56,11 @@ class PowerDogSwitch(PowerDogEntity, SwitchEntity):
 
     def __init__(self, coordinator, device_key):
         super().__init__(coordinator, device_key)
-        # Match deployed unique_id so existing entity_ids (switch.q_h_0_100, ...) survive.
-        self._attr_unique_id = f"powerdog_switch_{device_key}"
-        if "onoff" in self._setable_params:
-            self._toggle_param = "onoff"
-            self._state_field = "OnOff"
-        elif "manual" in self._setable_params:
-            self._toggle_param = "manual"
-            self._state_field = "SwitchMode"
-        else:
-            self._toggle_param = None
-            self._state_field = None
+        self._attr_unique_id = coordinator.build_unique_id(f"powerdog_switch_{device_key}")
+        self._toggle_param, self._state_field = next(
+            (pair for pair in TOGGLE_PARAMS if pair[0] in self._setable_params),
+            (None, None),
+        )
 
     @property
     def is_on(self):
@@ -86,6 +84,11 @@ class PowerDogSwitch(PowerDogEntity, SwitchEntity):
 
     async def async_set_auto_mode(self) -> None:
         """Hand the regulation back to automatic mode (manual=0)."""
+        if "manual" not in self._setable_params:
+            raise HomeAssistantError(
+                f"PowerDog regulation {self._device_key} has no automatic mode "
+                f"(settable: {', '.join(self._setable_params) or 'none'})"
+            )
         await self._async_write("manual", False)
 
     async def _async_set(self, on: bool) -> None:

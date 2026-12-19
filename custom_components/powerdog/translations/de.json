@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mit PowerDog verbinden",
+        "description": "Adresse des PowerDog eingeben. Das PowerAPI-Passwort ist meist der Unlock Key des Geräts.",
+        "data": {
+          "host": "Host",
+          "password": "Passwort",
+          "port": "Port"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung fehlgeschlagen. Host, Port und Passwort prüfen und sicherstellen, dass die PowerAPI aktiviert ist.",
+      "unknown": "Unerwarteter Fehler"
+    },
+    "abort": {
+      "already_configured": "Dieser PowerDog ist bereits eingerichtet"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "PowerDog-Optionen",
+        "data": {
+          "scan_interval": "Aktualisierungsintervall (Sekunden)"
+        }
+      }
+    }
+  },
+  "services": {
+    "set_counter_value": {
+      "name": "Zählerwert setzen",
+      "description": "Setzt Wert und Zählerstand eines PowerDog-Zählers.",
+      "fields": {
+        "entity_id": {
+          "name": "Zähler",
+          "description": "Der PowerDog-Zählersensor."
+        },
+        "value": {
+          "name": "Wert",
+          "description": "Der zu setzende Wert."
+        },
+        "meter_reading": {
+          "name": "Zählerstand",
+          "description": "Der Zählerstand (sollte steigend sein)."
+        }
+      }
+    },
+    "reload_devices": {
+      "name": "Geräte neu laden",
+      "description": "Lädt die Gerätedefinitionen vom PowerDog neu und legt Entitäten für neue Geräte an.",
+      "fields": {
+        "entity_id": {
+          "name": "Entität",
+          "description": "Nur den PowerDog dieser Entität neu laden. Leer lassen, um alle neu zu laden."
+        }
+      }
+    },
+    "set_auto_mode": {
+      "name": "Automatikmodus setzen",
+      "description": "Gibt eine PowerDog-Regelung an den Automatikmodus zurück."
+    }
+  }
+}

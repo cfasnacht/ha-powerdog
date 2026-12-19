@@ -1,7 +1,7 @@
 """PowerDog base entity."""
 import logging
 import math
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -33,27 +33,23 @@ class PowerDogEntity(CoordinatorEntity):
         self._hardware = device_props.get("hardware", "")
         self._setable_params = device_props.get("setable_params", {})
 
-        # Match deployed naming so the existing entity registry keeps entity_ids.
+        # Name keeps existing entity_ids; unique_id is scoped to the device.
         self._attr_name = self._name
-        self._attr_unique_id = f"powerdog_{device_key}"
+        self._attr_unique_id = coordinator.build_unique_id(f"powerdog_{device_key}")
 
     @property
     def device_info(self):
         """Return device information."""
+        device_id = self.coordinator.unique_id_prefix
+        info = {
+            "identifiers": {(DOMAIN, device_id)},
+            "name": f"PowerDog {device_id}",
+            "manufacturer": "ecodata GmbH",
+            "model": "PowerDog",
+        }
         if self.coordinator.device_info:
-            device_id = self.coordinator.device_info["SerialNumber"]
-            if device_id.startswith("PowerDog-"):
-                # For placeholder device info, use IP address as identifier
-                device_id = device_id.split("-", 1)[1]
-
-            return {
-                "identifiers": {(DOMAIN, device_id)},
-                "name": f"PowerDog {device_id}",
-                "manufacturer": "ecodata GmbH",
-                "model": "PowerDog",
-                "sw_version": self.coordinator.device_info.get("FullVersion", "Unknown"),
-            }
-        return None
+            info["sw_version"] = self.coordinator.device_info.get("FullVersion")
+        return info
 
     @property
     def available(self):

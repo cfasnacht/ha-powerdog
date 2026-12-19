@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to PowerDog",
+        "description": "Enter the address of your PowerDog. The PowerAPI password is usually the device's Unlock Key.",
+        "data": {
+          "host": "Host",
+          "password": "Password",
+          "port": "Port"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect. Check the host, port and password, and that the PowerAPI is enabled.",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "This PowerDog is already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "PowerDog options",
+        "data": {
+          "scan_interval": "Update interval (seconds)"
+        }
+      }
+    }
+  },
+  "services": {
+    "set_counter_value": {
+      "name": "Set counter value",
+      "description": "Sets a value and meter reading for a PowerDog counter.",
+      "fields": {
+        "entity_id": {
+          "name": "Counter",
+          "description": "The PowerDog counter sensor."
+        },
+        "value": {
+          "name": "Value",
+          "description": "The value to set."
+        },
+        "meter_reading": {
+          "name": "Meter reading",
+          "description": "The meter reading (should be increasing)."
+        }
+      }
+    },
+    "reload_devices": {
+      "name": "Reload devices",
+      "description": "Reloads device definitions from the PowerDog and adds entities for new devices.",
+      "fields": {
+        "entity_id": {
+          "name": "Entity",
+          "description": "Reload only the PowerDog this entity belongs to. Leave empty to reload all."
+        }
+      }
+    },
+    "set_auto_mode": {
+      "name": "Set auto mode",
+      "description": "Hands a PowerDog regulation back to automatic mode."
+    }
+  }
+}

@@ -12,7 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.powerdog.client import PowerDogError
 
-from .const import CURRENT_VALUES
+from .const import CURRENT_VALUES, REGULATIONS
 
 
 async def test_switch_state_for_manualvalue(
@@ -112,9 +112,43 @@ async def test_set_auto_mode_writes_manual_off(
     await hass.services.async_call(
         "powerdog",
         "set_auto_mode",
-        {"entity_id": "switch.q_h_0_100"},
+        {"entity_id": "switch.pumpe_q_h_h_a"},
         blocking=True,
     )
     mock_powerdog_client.set_regulation_parameter.assert_called_with(
-        "regulation_1", "manual", False
+        "regulation_2", "manual", False
     )
+
+
+async def test_set_auto_mode_rejects_regulation_without_manual(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    mock_powerdog_client: MagicMock,
+) -> None:
+    """ManualValue regulations don't offer `manual`, so nothing is sent to the device."""
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "powerdog",
+            "set_auto_mode",
+            {"entity_id": "switch.q_h_0_100"},
+            blocking=True,
+        )
+    mock_powerdog_client.set_regulation_parameter.assert_not_called()
+
+
+async def test_no_switch_without_toggle_param(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_powerdog_client: MagicMock,
+) -> None:
+    """Regulations that only expose `value` get a number but no (always failing) switch."""
+    regulations = deepcopy(REGULATIONS)
+    regulations["regulation_1"]["Setable"] = "setRegulationParameter:value(double)"
+    mock_powerdog_client.get_regulations.return_value = regulations
+
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get("switch.q_h_0_100") is None
+    assert hass.states.get("number.q_h_0_100") is not None

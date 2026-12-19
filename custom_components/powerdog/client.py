@@ -10,7 +10,6 @@ from typing import Any, Dict, List, Optional, Union
 _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 10
-SET_VERIFY_DELAY = 0.5
 
 
 class PowerDogError(Exception):
@@ -83,27 +82,25 @@ class PowerDogClient:
                         if result["ErrorCode"] == 0:
                             _LOGGER.debug("PowerDog %s ok (attempt %d)", method, attempt)
                             return result
-                        last_error = PowerDogError(
+                        # API-level errors (e.g. wrong password) won't succeed on retry.
+                        raise PowerDogError(
                             f"{method} returned ErrorCode={result['ErrorCode']} "
                             f"ErrorString={result.get('ErrorString', '')}"
                         )
-                        _LOGGER.warning(
-                            "PowerDog %s error (attempt %d/%d): %s",
-                            method, attempt, retries, last_error,
-                        )
-                    else:
-                        return result if isinstance(result, dict) else {"Reply": result, "ErrorCode": 0}
+                    return result if isinstance(result, dict) else {"Reply": result, "ErrorCode": 0}
 
+                except PowerDogError:
+                    raise
                 except (xmlrpc.client.ProtocolError, xmlrpc.client.Fault, ConnectionError, socket.timeout, OSError) as e:
                     last_error = e
-                    _LOGGER.warning(
+                    _LOGGER.debug(
                         "PowerDog %s transport error (attempt %d/%d): %s",
                         method, attempt, retries, e,
                     )
                     self.server = None
                 except Exception as e:
                     last_error = e
-                    _LOGGER.warning(
+                    _LOGGER.debug(
                         "PowerDog %s unexpected error (attempt %d/%d): %s",
                         method, attempt, retries, e,
                     )
@@ -115,23 +112,12 @@ class PowerDogClient:
             raise PowerDogError(f"All {retries} attempts to call {method} failed: {last_error}")
 
     def get_powerdog_info(self) -> Dict[str, str]:
-        """Get PowerDog device information."""
-        try:
-            result = self._call_with_retry("getDeviceInfo", self.password)
-            return result.get("Reply", {}) or {
-                "SerialNumber": f"PowerDog-{self.host}",
-                "HardwareRevision": "PowerDog",
-                "FullVersion": "Unknown",
-                "Version": "Unknown",
-            }
-        except PowerDogError as e:
-            _LOGGER.error("Error getting device info: %s", e)
-            return {
-                "SerialNumber": f"PowerDog-{self.host}",
-                "HardwareRevision": "PowerDog",
-                "FullVersion": "Unknown",
-                "Version": "Unknown",
-            }
+        """Get PowerDog device information. Raises PowerDogError on failure."""
+        result = self._call_with_retry("getDeviceInfo", self.password)
+        reply = result.get("Reply") or {}
+        if not isinstance(reply, dict) or not reply.get("SerialNumber"):
+            raise PowerDogError("getDeviceInfo returned no SerialNumber")
+        return reply
 
     def get_linear_devices(self) -> Dict:
         """Get all linear devices from PowerDog."""

@@ -50,8 +50,7 @@ class PowerDogNumber(PowerDogEntity, NumberEntity):
 
     def __init__(self, coordinator, device_key):
         super().__init__(coordinator, device_key)
-        # Match deployed unique_id so existing entity_ids (number.q_h_0_100, ...) survive.
-        self._attr_unique_id = f"powerdog_number_{device_key}"
+        self._attr_unique_id = coordinator.build_unique_id(f"powerdog_number_{device_key}")
 
         self._attr_native_min_value = _to_float(self._min_value, 0.0)
         self._attr_native_max_value = _to_float(self._max_value, 100.0)

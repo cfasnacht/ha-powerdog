@@ -12,10 +12,19 @@ from homeassistant.const import (
 from homeassistant.core import callback
 import homeassistant.helpers.config_validation as cv
 
-from .client import PowerDogClient
-from .const import DOMAIN, DEFAULT_SCAN_INTERVAL, DEFAULT_PORT
+from .client import PowerDogClient, PowerDogError
+from .const import DOMAIN, DEFAULT_SCAN_INTERVAL, DEFAULT_PORT, MIN_SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _validate(client: PowerDogClient) -> str | None:
+    """Check the connection and return the serial number, if the device reports one."""
+    client.get_linear_devices()
+    try:
+        return client.get_powerdog_info()["SerialNumber"]
+    except PowerDogError:
+        return None
 
 
 class PowerDogConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -28,39 +37,33 @@ class PowerDogConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
-            # Validate the user input
             host = user_input[CONF_HOST]
-            password = user_input[CONF_PASSWORD]
-            port = user_input.get(CONF_PORT, DEFAULT_PORT)
+            self._async_abort_entries_match({CONF_HOST: host})
 
-            # Create test client
-            client = PowerDogClient(host, password, port)
-
-            # Test connection by getting linear devices - most reliable endpoint
+            client = PowerDogClient(host, user_input[CONF_PASSWORD], user_input[CONF_PORT])
             try:
-                devices = await self.hass.async_add_executor_job(client.get_linear_devices)
-
-                # Check if we got a valid response
-                if devices is not None:
-                    # Connection successful, create the config entry
-                    return self.async_create_entry(
-                        title=f"PowerDog {host}",
-                        data=user_input,
-                    )
-                else:
-                    errors["base"] = "cannot_connect"
-            except Exception as e:
-                _LOGGER.error("Error during connection test: %s", e)
+                serial = await self.hass.async_add_executor_job(_validate, client)
+            except (PowerDogError, OSError) as err:
+                _LOGGER.debug("Error during connection test: %s", err)
                 errors["base"] = "cannot_connect"
+            except Exception:
+                _LOGGER.exception("Unexpected error during connection test")
+                errors["base"] = "unknown"
+            else:
+                await self.async_set_unique_id(serial or host)
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=f"PowerDog {host}",
+                    data=user_input,
+                )
 
-        # Show the configuration form
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_HOST): str,
                     vol.Required(CONF_PASSWORD): str,
-                    vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
+                    vol.Optional(CONF_PORT, default=DEFAULT_PORT): cv.port,
                 }
             ),
             errors=errors,
@@ -78,9 +81,7 @@ class PowerDogOptionsFlowHandler(config_entries.OptionsFlow):
 
     def __init__(self, config_entry):
         """Initialize options flow."""
-        # Don't store config_entry directly - this is what causes the warning
-        # Instead, store just the values we need
-        self.entry_id = config_entry.entry_id
+        # Storing config_entry directly is deprecated in newer HA versions.
         self.current_options = config_entry.options
 
     async def async_step_init(self, user_input=None):
@@ -88,12 +89,12 @@ class PowerDogOptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 
-        # Get current options or defaults
-        current_scan_interval = self.current_options.get(
-            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL.total_seconds()
+        current_scan_interval = int(
+            self.current_options.get(
+                CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL.total_seconds()
+            )
         )
 
-        # Show form with current options
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -101,10 +102,7 @@ class PowerDogOptionsFlowHandler(config_entries.OptionsFlow):
                     vol.Optional(
                         CONF_SCAN_INTERVAL,
                         default=current_scan_interval,
-                    ): int,
+                    ): vol.All(vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL, max=3600)),
                 }
             ),
-            description_placeholders={
-                "current_scan_interval": current_scan_interval,
-            },
         )

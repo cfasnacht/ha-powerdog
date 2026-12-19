@@ -1,6 +1,6 @@
 """Support for PowerDog sensors."""
 import logging
-from typing import Dict, List, Optional
+import math
 
 from homeassistant.components.sensor import (
     SensorEntity,
@@ -18,13 +18,17 @@ from homeassistant.const import (
     PERCENTAGE,
 )
 
-from .const import (
-    DOMAIN,
-    ENERGY_UNIT_MAPPING,
-)
+from .const import DOMAIN
 from .entity import PowerDogEntity
 
 _LOGGER = logging.getLogger(__name__)
+
+USAGE_KEYS = (
+    ("Today_Usage", "Today"),
+    ("30Day_Usage", "30 Days"),
+    ("Year_Usage", "Year"),
+)
+RESETTING_USAGE_KEYS = {"Today_Usage", "Year_Usage"}
 
 
 async def async_setup_entry(
@@ -60,11 +64,7 @@ async def async_setup_entry(
             # Usage sensors for every counter that reports them (as on main).
             if device_props["is_counter"]:
                 device_data = coordinator.data["current_values"].get(device_key, {})
-                for usage_key, period in (
-                    ("Today_Usage", "Today"),
-                    ("30Day_Usage", "30 Days"),
-                    ("Year_Usage", "Year"),
-                ):
+                for usage_key, period in USAGE_KEYS:
                     if usage_key in device_data:
                         entities.append(
                             PowerDogEnergySensor(coordinator, device_key, usage_key, period)
@@ -100,8 +100,6 @@ class PowerDogSensor(PowerDogEntity, SensorEntity):
         elif self._unit == "%":
             if self._type == "Humidity":
                 self._attr_device_class = SensorDeviceClass.HUMIDITY
-            else:
-                self._attr_device_class = SensorDeviceClass.POWER_FACTOR
             self._attr_native_unit_of_measurement = PERCENTAGE
         elif self._unit == "W":
             self._attr_device_class = SensorDeviceClass.POWER
@@ -165,7 +163,9 @@ class PowerDogEnergySensor(PowerDogEntity, SensorEntity):
         self._usage_key = usage_key
         self._period = period
         self._attr_name = f"PowerDog {self._name} Usage {period}"
-        self._attr_unique_id = f"powerdog_{device_key}_{usage_key.lower()}"
+        self._attr_unique_id = coordinator.build_unique_id(
+            f"powerdog_{device_key}_{usage_key.lower()}"
+        )
 
         # Unit as on main: base unit + "h" for hourly counters, Wh shown as kWh.
         unit = self._unit + "h" if self._time_unit.lower() == "h" else self._unit
@@ -177,7 +177,11 @@ class PowerDogEnergySensor(PowerDogEntity, SensorEntity):
 
         if unit in (UnitOfEnergy.KILO_WATT_HOUR, UnitOfEnergy.MEGA_WATT_HOUR):
             self._attr_device_class = SensorDeviceClass.ENERGY
-            self._attr_state_class = SensorStateClass.TOTAL
+            # Today/Year reset periodically; a rolling 30-day window isn't a valid total.
+            if usage_key in RESETTING_USAGE_KEYS:
+                self._attr_state_class = SensorStateClass.TOTAL_INCREASING
+            else:
+                self._attr_state_class = None
         else:
             self._attr_device_class = None
             self._attr_state_class = SensorStateClass.MEASUREMENT
@@ -185,14 +189,13 @@ class PowerDogEnergySensor(PowerDogEntity, SensorEntity):
     @property
     def native_value(self):
         """Return the state of the energy usage sensor."""
-        device_data = self.get_current_device_data()
-        if device_data and self._usage_key in device_data:
-            try:
-                value = device_data[self._usage_key]
-                if isinstance(value, str):
-                    # Convert comma decimal separator to period for float conversion
-                    value = value.replace(',', '.')
-                return round(float(value) / self._divisor, 3)
-            except (ValueError, TypeError):
-                return 0
-        return 0
+        value = self.get_current_device_data().get(self._usage_key)
+        if value is None:
+            return None
+        try:
+            value = float(str(value).replace(",", "."))
+        except (ValueError, TypeError):
+            return None
+        if math.isnan(value) or math.isinf(value):
+            return None
+        return round(value / self._divisor, 3)

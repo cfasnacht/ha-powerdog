@@ -1,57 +1,63 @@
-# PowerAPI Integration for Home Assistant
+# PowerDog Integration for Home Assistant
 
-This integration allows you to control and monitor PowerDog devices using the PowerAPI XML-RPC protocol.
+This integration allows you to control and monitor ecodata PowerDog devices using the local PowerAPI (XML-RPC).
 
 ## Features
 
 - Automatic discovery of all sensors, counters, and regulations from your PowerDog device
 - Display sensor readings with appropriate units
-- Control regulations as switches or sliders
-- Energy monitoring with daily, monthly, and yearly statistics
-- Services to control counter values and meter readings
+- Control regulations as switches (manual mode) and sliders (value)
+- Energy usage sensors (today, last 30 days, year) for counters
+- Services to set counter values and reload device definitions
 
 ## Installation
 
+### HACS
+
+1. In HACS, add `https://github.com/patrickweh/ha-powerdog` as a custom repository (type: Integration).
+2. Install "PowerDog Integration" and restart Home Assistant.
+
 ### Manual Installation
 
-1. Copy this directory into your Home Assistant's `custom_components` directory.
+1. Copy `custom_components/powerdog` into your Home Assistant `custom_components` directory.
 2. Restart Home Assistant.
-3. Navigate to Configuration > Integrations.
-4. Click on "Add Integration" and search for "PowerAPI".
-5. Enter your PowerDog device's IP address and password (default is the Unlock Key).
+
+### Setup
+
+1. Go to **Settings > Devices & Services**.
+2. Click **Add Integration** and search for "PowerDog".
+3. Enter your PowerDog's IP address and PowerAPI password (default is the Unlock Key).
 
 ## Configuration
-
-### Configuration Parameters
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
 | host | The IP address of your PowerDog device | Required |
 | password | The PowerAPI password (usually the Unlock Key) | Required |
 | port | The port of the PowerAPI service | 20000 |
-| scan_interval | How often to poll the device for updates (seconds) | 30 |
+
+The update interval (default 30 seconds, minimum 5) can be changed afterwards via **Configure** on the integration.
 
 ## Entity Types
 
-The integration creates different entity types based on the PowerDog device:
-
 ### Sensors
 
-- Regular sensors for all sensor devices (temperature, pressure, speed, etc.)
+- Regular sensors for all sensor devices (temperature, pressure, power, etc.)
 - Counter sensors with appropriate units and device classes
-- Energy usage sensors for energy counters (daily, monthly, yearly)
+- Non-settable regulations as read-only sensors
+- Usage sensors for counters (Today, 30 Days, Year). Today and Year can be used in the Energy dashboard.
 
 ### Switches
 
-- On/Off controls for percent-based regulations
+- Manual mode of settable regulations (`onoff` for ManualValue, `manual` for ManualSwitch / ManualAutoSwitch)
 
 ### Numbers
 
-- Slider controls for variable percent-based regulations
+- Slider for the value of settable regulations, using the device's min/max
 
 ## Services
 
-### `powerapi.set_counter_value`
+### `powerdog.set_counter_value`
 
 Sets a value and meter reading for a counter device.
 
@@ -61,13 +67,26 @@ Sets a value and meter reading for a counter device.
 | value | The value to set | Yes |
 | meter_reading | The meter reading value (should be increasing) | Yes |
 
-Example:
 ```yaml
-service: powerapi.set_counter_value
+service: powerdog.set_counter_value
 data:
-  entity_id: sensor.powerapi_test_counter
+  entity_id: sensor.quantum
   value: "150.5"
   meter_reading: "10002"
+```
+
+### `powerdog.reload_devices`
+
+Reloads device definitions from the PowerDog and creates entities for newly added devices. Optionally pass an `entity_id` to reload only that PowerDog.
+
+### `powerdog.set_auto_mode`
+
+Hands a regulation switch back to automatic mode. Only available for regulations with a `manual` parameter (ManualSwitch / ManualAutoSwitch).
+
+```yaml
+service: powerdog.set_auto_mode
+target:
+  entity_id: switch.pumpe_q_h_h_a
 ```
 
 ## Troubleshooting
@@ -79,9 +98,7 @@ If you encounter issues with the integration:
 3. Confirm that you're using the correct password (default is the Unlock Key)
 4. Check the Home Assistant logs for error messages
 
-## API Documentation
-
-This integration is based on the PowerAPI Local Device API. For more information, refer to the official documentation.
+The PowerAPI uses unencrypted HTTP, so keep the PowerDog on a trusted network.
 
 ## Credits
 

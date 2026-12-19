@@ -2,6 +2,7 @@
 import logging
 from typing import Dict, Any, Optional
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
@@ -17,7 +18,7 @@ _LOGGER = logging.getLogger(__name__)
 class PowerDogCoordinator(DataUpdateCoordinator):
     """Data update coordinator for PowerDog."""
 
-    def __init__(self, hass: HomeAssistant, host: str, password: str, scan_interval, port=20000):
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, host: str, password: str, scan_interval, port=20000):
         """Initialize the coordinator."""
         super().__init__(
             hass,
@@ -25,6 +26,7 @@ class PowerDogCoordinator(DataUpdateCoordinator):
             name=DOMAIN,
             update_interval=scan_interval,
         )
+        self.entry = entry
         self.api = PowerDogClient(host, password, port)
         self.device_info = None
         self.linear_devices = {}
@@ -38,14 +40,25 @@ class PowerDogCoordinator(DataUpdateCoordinator):
         # Flag to track if we've loaded the device definitions
         self._device_definitions_loaded = False
 
+    @property
+    def serial_number(self) -> Optional[str]:
+        """Return the device serial number, if known."""
+        if self.device_info:
+            return self.device_info.get("SerialNumber")
+        return None
+
+    @property
+    def unique_id_prefix(self) -> str:
+        """Return the per-device prefix for entity unique_ids and device identifiers."""
+        return self.entry.unique_id or self.entry.entry_id
+
+    def build_unique_id(self, suffix: str) -> str:
+        """Return an entity unique_id scoped to this device."""
+        return f"{self.unique_id_prefix}_{suffix}"
+
     async def _async_update_data(self) -> Dict[str, Any]:
         """Fetch data from PowerDog. Raises UpdateFailed on failure."""
         try:
-            if self.device_info is None:
-                self.device_info = await self.hass.async_add_executor_job(
-                    self.api.get_powerdog_info
-                )
-
             if not self._device_definitions_loaded:
                 _LOGGER.debug("Loading PowerDog device definitions")
                 definitions = await self.hass.async_add_executor_job(
@@ -69,6 +82,15 @@ class PowerDogCoordinator(DataUpdateCoordinator):
         except PowerDogError as err:
             self.api.reset_connection()
             raise UpdateFailed(f"PowerDog API error: {err}") from err
+
+        # Device info is optional; keep retrying until the device provides it.
+        if self.device_info is None:
+            try:
+                self.device_info = await self.hass.async_add_executor_job(
+                    self.api.get_powerdog_info
+                )
+            except PowerDogError as err:
+                _LOGGER.debug("PowerDog device info not available: %s", err)
 
         return {
             "device_info": self.device_info,
@@ -197,8 +219,3 @@ class PowerDogCoordinator(DataUpdateCoordinator):
         """Get a property value for a device with fallback to default."""
         device_props = self.device_properties.get(device_key, {})
         return device_props.get(property_name, default)
-
-    def reload_device_definitions(self) -> None:
-        """Reload all device definitions from the API."""
-        self._device_definitions_loaded = False
-        self.api.clear_cache()

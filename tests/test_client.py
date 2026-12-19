@@ -99,7 +99,7 @@ class TestCallWithRetry:
         assert result["Reply"] == "ok"
         assert connect_spy.called
 
-    def test_non_zero_error_code_retries(
+    def test_non_zero_error_code_is_not_retried(
         self, client: PowerDogClient, server_mock: MagicMock
     ) -> None:
         server_mock.willFail.return_value = {
@@ -108,8 +108,10 @@ class TestCallWithRetry:
         }
         with patch("custom_components.powerdog.client.time.sleep"):
             with pytest.raises(PowerDogError) as err:
-                client._call_with_retry("willFail", retries=2)
+                client._call_with_retry("willFail", retries=3)
         assert "ErrorCode=7" in str(err.value)
+        # API-level errors (e.g. wrong password) are deterministic.
+        assert server_mock.willFail.call_count == 1
 
 
 class TestSetters:
@@ -156,6 +158,29 @@ class TestSetters:
 
 class TestGetters:
     """Cover the cached getters and the bulk reader."""
+
+    def test_get_powerdog_info_returns_reply(
+        self, client: PowerDogClient, server_mock: MagicMock
+    ) -> None:
+        server_mock.getDeviceInfo.return_value = {
+            "ErrorCode": 0,
+            "Reply": {"SerialNumber": "ABC", "FullVersion": "1.2"},
+        }
+        assert client.get_powerdog_info()["SerialNumber"] == "ABC"
+
+    def test_get_powerdog_info_raises_without_serial(
+        self, client: PowerDogClient, server_mock: MagicMock
+    ) -> None:
+        server_mock.getDeviceInfo.return_value = {"ErrorCode": 0, "Reply": {}}
+        with pytest.raises(PowerDogError):
+            client.get_powerdog_info()
+
+    def test_get_powerdog_info_raises_on_error(
+        self, client: PowerDogClient, server_mock: MagicMock
+    ) -> None:
+        server_mock.getDeviceInfo.return_value = {"ErrorCode": 1, "ErrorString": "x"}
+        with pytest.raises(PowerDogError):
+            client.get_powerdog_info()
 
     def test_get_linear_devices_caches_result(
         self, client: PowerDogClient, server_mock: MagicMock
