@@ -137,20 +137,13 @@ class PowerDogCounterSensor(PowerDogSensor):
         """Initialize the counter sensor."""
         super().__init__(coordinator, device_key)
 
-        # Check if this is an energy counter (to distinguish from power readings)
-        # Energy counters measure accumulated energy and should have Wh units
-        if self._time_unit == "h" and self._unit in ["W", "kW"]:
-            # This is an energy counter in Wh or kWh
-            if self._unit == "W":
-                self._attr_device_class = SensorDeviceClass.ENERGY
-                self._attr_native_unit_of_measurement = UnitOfEnergy.WATT_HOUR
-            elif self._unit == "kW":
-                self._attr_device_class = SensorDeviceClass.ENERGY
-                self._attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
-
-            # Use TOTAL instead of TOTAL_INCREASING to avoid the warning
-            # since these values might occasionally decrease due to corrections
-            self._attr_state_class = SensorStateClass.TOTAL
+        # PowerAPI returns only the gradient (current power) for counters
+        if self._unit in ("W", "kW"):
+            self._attr_device_class = SensorDeviceClass.POWER
+            self._attr_native_unit_of_measurement = (
+                UnitOfPower.WATT if self._unit == "W" else UnitOfPower.KILO_WATT
+            )
+            self._attr_state_class = SensorStateClass.MEASUREMENT
 
 
 class PowerDogEnergySensor(PowerDogEntity, SensorEntity):
