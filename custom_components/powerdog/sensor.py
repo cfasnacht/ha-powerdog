@@ -137,14 +137,15 @@ class PowerDogCounterSensor(PowerDogSensor):
         """Initialize the counter sensor."""
         super().__init__(coordinator, device_key)
 
-        # PowerAPI returns only the gradient (current power) for counters
+        # Current_Value is the gradient (power) in `Unit`. `Unit_Time_Add`
+        # only describes the unit of the accumulated total, which the API
+        # does not return.
         if self._unit in ("W", "kW"):
             self._attr_device_class = SensorDeviceClass.POWER
             self._attr_native_unit_of_measurement = (
                 UnitOfPower.WATT if self._unit == "W" else UnitOfPower.KILO_WATT
             )
             self._attr_state_class = SensorStateClass.MEASUREMENT
-
 
 class PowerDogEnergySensor(PowerDogEntity, SensorEntity):
     """Representation of a PowerDog energy usage sensor."""

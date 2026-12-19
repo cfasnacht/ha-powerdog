@@ -112,12 +112,20 @@ class PowerDogClient:
             raise PowerDogError(f"All {retries} attempts to call {method} failed: {last_error}")
 
     def get_powerdog_info(self) -> Dict[str, str]:
-        """Get PowerDog device information. Raises PowerDogError on failure."""
-        result = self._call_with_retry("getDeviceInfo", self.password)
-        reply = result.get("Reply") or {}
-        if not isinstance(reply, dict) or not reply.get("SerialNumber"):
-            raise PowerDogError("getDeviceInfo returned no SerialNumber")
-        return reply
+        """Get PowerDog device information (getDeviceInfo or getPowerDogInfo)."""
+        for method in ("getDeviceInfo", "getPowerDogInfo"):
+            try:
+                reply = self._call_with_retry(method, self.password, retries=1).get("Reply")
+                if reply:
+                    return reply
+            except PowerDogError as e:
+                _LOGGER.debug("%s not available: %s", method, e)
+        return {
+            "SerialNumber": f"PowerDog-{self.host}",
+            "HardwareRevision": "PowerDog",
+            "FullVersion": "Unknown",
+            "Version": "Unknown",
+        }
 
     def get_linear_devices(self) -> Dict:
         """Get all linear devices from PowerDog."""
